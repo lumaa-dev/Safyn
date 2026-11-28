@@ -347,6 +347,15 @@ struct OfflineTests {
 		#expect(query(Content.privacyNotice(locale: "fr")) == ["locale": "fr"])
 	}
 
+	@Test("Version is a plain GET and decodes the build commit")
+	func versionShape() throws {
+		#expect(Version.current.path == "/api/v1/version")
+		#expect(Version.current.methods == [.get])
+		#expect(Version.current.queries.isEmpty)
+		let decoded = try JSONDecoder().decode(BuildVersion.self, from: Data(#"{"commit":"abcdef1234","shortCommit":"abcdef1"}"#.utf8))
+		#expect(decoded.shortCommit == "abcdef1")
+	}
+
 	@Test("Request.all sends only the filters given")
 	func requestFilterQueries() {
 		#expect(Request.all().queries.isEmpty)
@@ -795,5 +804,24 @@ struct OfflineTests {
 		#expect(list.refreshedAt == nil)
 		let settings = try decoder().decode(RecommendationSettings.self, from: Data(#"{"enabled":true,"available":true,"updatedAt":null}"#.utf8))
 		#expect(settings.enabled && settings.available)
+	}
+
+	@Test("Discover can say it is an Android device")
+	func recommendationAndroidDevice() {
+		let endpoint = Recommendations.home(device: .android, tzOffsetMinutes: 60)
+		#expect(query(endpoint)["device"] == "android")
+	}
+
+	// MARK: - Devices
+
+	@Test("A device decodes its platform; an older server's (none) is iOS, an unknown one is .unknown")
+	func devicePlatform() throws {
+		let android = try decoder().decode(AppleDevice.self, from: Data(#"{"id":"s1","platform":"android","kinds":["alert","la-start:request"],"environment":"production","deviceName":"Pixel","events":null,"currentSession":true,"createdAt":1,"lastSeenAt":2}"#.utf8))
+		#expect(android.platform == .android)
+		#expect(android.kinds == [.alert, .laStartRequest])
+		let older = try decoder().decode(AppleDevice.self, from: Data(#"{"id":"s2","kinds":["alert"],"environment":"sandbox","deviceName":null,"events":["release.out"],"currentSession":false,"createdAt":1,"lastSeenAt":2}"#.utf8))
+		#expect(older.platform == .ios)
+		let future = try decoder().decode(AppleDevice.self, from: Data(#"{"id":"s3","platform":"harmony","kinds":[],"environment":"production","deviceName":null,"events":null,"currentSession":false,"createdAt":1,"lastSeenAt":2}"#.utf8))
+		#expect(future.platform == .unknown)
 	}
 }

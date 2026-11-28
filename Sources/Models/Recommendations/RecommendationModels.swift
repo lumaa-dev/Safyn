@@ -8,6 +8,7 @@ import Foundation
 public enum RecommendationDevice: String, Codable, Sendable, Hashable {
 	case web
 	case ios
+	case android
 	case subsonic
 	case other
 }

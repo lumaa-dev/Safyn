@@ -26,12 +26,33 @@ public enum APNsEnvironment: String, Codable, Sendable, Hashable {
 	case production
 }
 
-/// One of the requesting user's registered Apple devices (APNs tokens), from `User.devices`.
+/// The push service a registered device's tokens belong to.
+public enum DevicePlatform: String, Codable, Sendable, Hashable {
+	/// A Nafyn iOS app (APNs).
+	case ios
+
+	/// A Nafyn Android app (Firebase Cloud Messaging).
+	case android
+
+	/// A platform this version of Safyn doesn't know.
+	case unknown
+
+	public init(from decoder: Decoder) throws {
+		let raw = try decoder.singleValueContainer().decode(String.self)
+		self = DevicePlatform(rawValue: raw) ?? .unknown
+	}
+}
+
+/// One of the requesting user's registered devices (push tokens), from `User.devices`. Despite the name, it
+/// also lists the user's Android devices (``platform`` is `.android`), whose tokens the Nafyn Android app registers.
 ///
 /// The token itself is never returned.
 public struct AppleDevice: Codable, Sendable, Hashable, Identifiable {
 	/// The device's ID (its login's session ID), as taken by `User.deleteDevice`.
 	public let id: String
+
+	/// The push service of the device. Servers older than Android support don't send it: `.ios`.
+	public let platform: DevicePlatform
 
 	/// The push features this device registered a token for.
 	public let kinds: [AppleDeviceKind]
@@ -54,8 +75,9 @@ public struct AppleDevice: Codable, Sendable, Hashable, Identifiable {
 	/// When the device last registered, as a Unix timestamp in milliseconds.
 	public let lastSeenAt: Int64
 
-	public init(id: String, kinds: [AppleDeviceKind], environment: APNsEnvironment, deviceName: String?, events: [String]?, currentSession: Bool, createdAt: Int64, lastSeenAt: Int64) {
+	public init(id: String, platform: DevicePlatform = .ios, kinds: [AppleDeviceKind], environment: APNsEnvironment, deviceName: String?, events: [String]?, currentSession: Bool, createdAt: Int64, lastSeenAt: Int64) {
 		self.id = id
+		self.platform = platform
 		self.kinds = kinds
 		self.environment = environment
 		self.deviceName = deviceName
@@ -63,6 +85,23 @@ public struct AppleDevice: Codable, Sendable, Hashable, Identifiable {
 		self.currentSession = currentSession
 		self.createdAt = createdAt
 		self.lastSeenAt = lastSeenAt
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case id, platform, kinds, environment, deviceName, events, currentSession, createdAt, lastSeenAt
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		self.id = try container.decode(String.self, forKey: .id)
+		self.platform = try container.decodeIfPresent(DevicePlatform.self, forKey: .platform) ?? .ios
+		self.kinds = try container.decode([AppleDeviceKind].self, forKey: .kinds)
+		self.environment = try container.decode(APNsEnvironment.self, forKey: .environment)
+		self.deviceName = try container.decodeIfPresent(String.self, forKey: .deviceName)
+		self.events = try container.decodeIfPresent([String].self, forKey: .events)
+		self.currentSession = try container.decode(Bool.self, forKey: .currentSession)
+		self.createdAt = try container.decode(Int64.self, forKey: .createdAt)
+		self.lastSeenAt = try container.decode(Int64.self, forKey: .lastSeenAt)
 	}
 
 	/// `createdAt` converted to a `Date`.
