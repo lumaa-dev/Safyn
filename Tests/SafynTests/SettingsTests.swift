@@ -60,4 +60,11 @@ struct AdminWebhookTests {
 		let hooks: [WebhookSummary] = try await server.send(Settings.webhooks)
 		#expect(hooks.count >= 0)
 	}
+
+	@Test("The changelog lists entries, newest first")
+	func changelog() async throws {
+		let server = try await authenticatedServer()
+		let entries: [ChangelogEntry] = try await server.send(Changelog.list)
+		#expect(zip(entries, entries.dropFirst()).allSatisfy { $0.end >= $1.end })
+	}
 }

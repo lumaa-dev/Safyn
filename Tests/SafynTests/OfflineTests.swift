@@ -347,6 +347,12 @@ struct OfflineTests {
 		#expect(query(Content.privacyNotice(locale: "fr")) == ["locale": "fr"])
 	}
 
+	@Test("Streaming asks for the seekable copy only when told to")
+	func streamSeekableQuery() {
+		#expect(query(Library.stream(id: "m1")).isEmpty)
+		#expect(query(Library.stream(id: "m1", token: "jwt", seekable: true)) == ["token": "jwt", "seekable": "1"])
+	}
+
 	@Test("Version is a plain GET and decodes the build commit")
 	func versionShape() throws {
 		#expect(Version.current.path == "/api/v1/version")
@@ -824,4 +830,70 @@ struct OfflineTests {
 		let future = try decoder().decode(AppleDevice.self, from: Data(#"{"id":"s3","platform":"harmony","kinds":[],"environment":"production","deviceName":null,"events":null,"currentSession":false,"createdAt":1,"lastSeenAt":2}"#.utf8))
 		#expect(future.platform == .unknown)
 	}
+
+	// MARK: - Notifications
+
+	@Test("Notifications endpoints: paths, methods, filter and bodies")
+	func notificationEndpoints() throws {
+		#expect(Notifications.list().path == "/api/v1/notifications")
+		#expect(query(Notifications.list(filter: .unread, page: 2, limit: 20)) == ["filter": "unread", "page": "2", "limit": "20"])
+		#expect(Notifications.unreadCount.path == "/api/v1/notifications/unread")
+		#expect(Notifications.recipients.methods == [.get])
+
+		let mark = try bodyJSON(Notifications.mark(ids: ["a", "b"], read: false))
+		#expect(Notifications.mark(ids: []).path == "/api/v1/notifications/read")
+		#expect(mark["ids"] as? [String] == ["a", "b"])
+		#expect(mark["read"] as? Bool == false)
+		#expect(mark["all"] == nil)
+
+		let all = try bodyJSON(Notifications.markAll(upTo: Date(timeIntervalSince1970: 1_800_000_000.5)))
+		#expect(all["all"] as? Bool == true)
+		#expect((all["upTo"] as? NSNumber)?.int64Value == 1_800_000_000_500)
+		#expect(all["read"] as? Bool == true)
+
+		let send = try bodyJSON(Notifications.send(recipients: ["u1"], title: "Hi", body: "Server restarts at 9"))
+		#expect(Notifications.send(recipients: [], title: "", body: "").methods == [.post])
+		#expect(send["recipients"] as? [String] == ["u1"])
+		#expect(send["title"] as? String == "Hi")
+	}
+
+	@Test("A notification page decodes, with links, senders and the unread count")
+	func notificationDecoding() throws {
+		let json = #"{"items":[{"id":"n1","kind":"request.completed","title":"Download complete","body":"Song by Band is ready to play","titleKey":"NAFYN_REQUEST_COMPLETED_TITLE","bodyKey":"NAFYN_REQUEST_COMPLETED_BODY","args":["me","Song","Band"],"imageUrl":"/api/v1/art/release/x/250","link":{"type":"track","id":"mbid"},"sender":null,"createdAt":1800000000000,"read":false,"readAt":null},{"id":"n2","kind":"custom","title":"Hi","body":"Hello","titleKey":null,"bodyKey":null,"args":[],"imageUrl":null,"link":null,"sender":{"id":"u","username":"admin","displayName":null},"createdAt":1700000000000,"read":true,"readAt":1700000001000}],"page":1,"limit":50,"total":2,"hasMore":false,"unread":1}"#
+		let page = try decoder().decode(InboxNotificationPage.self, from: Data(json.utf8))
+		#expect(page.unread == 1)
+		#expect(page.items[0].link == .init(type: .track, id: "mbid"))
+		#expect(page.items[0].args == ["me", "Song", "Band"])
+		#expect(!page.items[0].isCustom)
+		#expect(page.items[1].isCustom)
+		#expect(page.items[1].sender?.username == "admin")
+		#expect(page.items[1].readAt == 1_700_000_001_000)
+	}
+
+	@Test("CREATE_NOTIFICATIONS is bit 512 and ADMIN moved to 1024")
+	func permissionBits() throws {
+		#expect(Permissions.createNotifications.rawValue == 512)
+		#expect(Permissions.admin.rawValue == 1024)
+		let user = try decoder().decode(NafynUser.self, from: Data(#"{"id":"u","username":"a","permissions":1536,"manageable":true}"#.utf8))
+		#expect(user.permissions.contains(.admin) && user.permissions.contains(.createNotifications))
+		#expect(user.manageable == true)
+		let me = try decoder().decode(NafynUser.self, from: Data(#"{"id":"u","username":"a","permissions":2}"#.utf8))
+		#expect(me.manageable == nil)
+	}
+
+	@Test("lrc.red lyrics decode, with their credit")
+	func lrcRedProvider() throws {
+		let lyrics = try decoder().decode(Lyrics.self, from: Data(#"{"provider":"lrcRed","syncType":"synced","lyrics":[],"songwriters":[],"offsetMs":0,"credit":{"text":"Lyrics from lrc.red","url":"https://lrc.red/s/GBAYE9200070","submitter":null}}"#.utf8))
+		#expect(lyrics.provider == .lrcRed)
+		#expect(lyrics.credit?.url.absoluteString == "https://lrc.red/s/GBAYE9200070")
+	}
+
+	@Test("The changelog decodes")
+	func changelogDecoding() throws {
+		#expect(Changelog.list.path == "/api/v1/changelog")
+		let entries = try decoder().decode([ChangelogEntry].self, from: Data(#"[{"start":"2026-12-04","end":"2026-12-07","label":"December 4-7","changes":[{"platform":"nafyn","text":"Search is faster."},{"platform":"ios","text":"New screen."}]}]"#.utf8))
+		#expect(entries[0].label == "December 4-7")
+		#expect(entries[0].changes.map(\.platform) == [.nafyn, .ios])
+	}
 }
+

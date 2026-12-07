@@ -121,8 +121,11 @@ public struct Permissions: OptionSet, Codable, Sendable, Hashable {
 	/// Manage the instance's global webhooks (`Settings.webhooks` and friends).
 	public static let manageWebhooks = Permissions(rawValue: 1 << 8)
 
-	/// Full administrative access; implicitly grants every other permission.
-	public static let admin = Permissions(rawValue: 1 << 9)
+	/// Send hand-written notifications (`Notifications.send`) to other accounts.
+	public static let createNotifications = Permissions(rawValue: 1 << 9)
+
+	/// Full administrative access; implicitly grants every other permission. Always the highest bit.
+	public static let admin = Permissions(rawValue: 1 << 10)
 
 	/// Whether this permission set includes `permission`, treating ``admin`` as granting everything.
 	public func has(_ permission: Permissions) -> Bool {
@@ -252,6 +255,8 @@ public enum LyricsProvider: String, Codable, Sendable, Hashable {
 	case manual
 	case betterLyrics
 	case unison
+	/// lrc.red (https://lrc.red): timed lyrics, always shown with their ``Lyrics/credit`` linking back to lrc.red.
+	case lrcRed
 	/// Better Lyrics' QQ provider (word-timed).
 	case betterLyricsPortato
 	case cider

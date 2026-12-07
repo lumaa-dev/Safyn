@@ -120,7 +120,7 @@ public struct Lyrics: Codable, Sendable, Hashable {
 		}
 	}
 
-	/// What a provider's licence asks to be shown with its lyrics. Today only Unison's, which requires crediting
+	/// What a provider asks to be shown with its lyrics: Unison's licence and lrc.red's rules. Unison's requires crediting
 	/// Unison and the person who submitted the lyrics, each linked to their page, by 7 February 2027.
 	public struct Credit: Codable, Sendable, Hashable {
 		/// Who submitted the lyrics, with the link to their page.

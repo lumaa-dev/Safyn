@@ -33,7 +33,9 @@ public enum Library: NafynEndpoint {
 	///   - id: Media ID.
 	///   - token: Auth token, as a fallback for clients that can't set the Authorization header (e.g. `<audio>` elements).
 	///   - range: A standard HTTP byte-range value, e.g. `"bytes=0-1023"`.
-	case stream(id: String, token: String? = nil, range: String? = nil)
+	///   - seekable: Serves MP3, AAC and FLAC repackaged in a QuickTime / MP4 container, which has a seek table: without
+	///     one a player guesses where a time sits in the file and seeks land seconds off.
+	case stream(id: String, token: String? = nil, range: String? = nil, seekable: Bool = false)
 
 	/// Get one album's metadata plus only the tracks the requesting user owns from it - used by the library album
 	/// view (Play/Shuffle, no Request buttons, hides tracks the user doesn't have).
@@ -218,7 +220,7 @@ public enum Library: NafynEndpoint {
 				return "/api/v1/library/\(id)/lyrics"
 			case .setLyricsOffset(let id, _):
 				return "/api/v1/library/\(id)/lyrics/offset"
-			case .stream(let id, _, _):
+			case .stream(let id, _, _, _):
 				return "/api/v1/library/\(id)/stream"
 			case .album(let id):
 				return "/api/v1/library/album/\(id)"
@@ -264,9 +266,15 @@ public enum Library: NafynEndpoint {
 
 	public var queries: [URLQueryItem] {
 		switch self {
-			case .stream(_, let token, _):
-				guard let token else { return [] }
-				return [URLQueryItem(name: "token", value: token)]
+			case .stream(_, let token, _, let seekable):
+				var items: [URLQueryItem] = []
+				if let token {
+					items.append(URLQueryItem(name: "token", value: token))
+				}
+				if seekable {
+					items.append(URLQueryItem(name: "seekable", value: "1"))
+				}
+				return items
 			case .cover(_, let token), .coverArt(_, _, _, let token):
 				guard let token else { return [] }
 				return [URLQueryItem(name: "token", value: token)]
@@ -305,7 +313,7 @@ public enum Library: NafynEndpoint {
 
 	public var headers: [String: String] {
 		switch self {
-			case .stream(_, _, let range):
+			case .stream(_, _, let range, _):
 				guard let range else { return [:] }
 				return ["Range": range]
 			default:
